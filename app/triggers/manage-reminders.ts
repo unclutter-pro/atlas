@@ -38,6 +38,29 @@ export function parsePositionals(args: string[]): string[] {
 }
 
 /**
+ * Validate a required string flag, rejecting the case where `parseFlags()`
+ * silently defaulted it to the literal string "true". That happens when the
+ * flag is passed with a space instead of `=` (e.g. `--title "X"` instead of
+ * `--title="X"`): the regex in parseFlags matches `--title` as a bare
+ * boolean flag, "X" is dropped as an unrelated token, and the caller ends up
+ * storing the word "true" with no indication anything went wrong. Same
+ * failure shape that resolveReminderId() already guards against for --id.
+ * Hit three times in practice so far (reminders #1544/#1545, #1759/#1760).
+ *
+ * Throws on a missing or bare-boolean value; the CLI call-site converts the
+ * error via `die`.
+ */
+export function requireFlagValue(name: string, value: string): string {
+  if (!value) throw new Error(`--${name} is required`);
+  if (value === "true") {
+    throw new Error(
+      `--${name} was given without a value (bare --${name} is parsed as boolean true). Use --${name}="..." with an equals sign.`,
+    );
+  }
+  return value;
+}
+
+/**
  * Resolve a reminder id for cancel/delete from either `--id=<n>` or a bare
  * positional (`reminder cancel 42`). Validates that the result is a positive
  * integer so a missing flag value (`--id` → "true") or a typo fails loudly with
@@ -640,14 +663,14 @@ db.run(`CREATE INDEX IF NOT EXISTS idx_reminders_idempotency ON reminders(status
 
 switch (command) {
   case "add": {
-    const title = flags["title"] || "";
+    let title = flags["title"] || "";
     const at = flags["at"] || "";
     const replyTo = flags["when-reply-to"] || "";
     const scriptOk = flags["when-script-ok"] || "";
     const fromFilter = flags["from"] || "";
     const checkIntervalRaw = flags["check-interval"] || "";
     const timeoutRaw = flags["timeout"] || "";
-    const prompt = flags["prompt"] || "";
+    let prompt = flags["prompt"] || "";
     const channel = flags["channel"] || "internal";
     const newSession = flags["new-session"] === "true";
     const recurringRaw = flags["recurring"];
@@ -657,8 +680,10 @@ switch (command) {
       die("--persist is not supported. Recurring reminders are session-bound by design. For cross-session schedules, use a cronjob — see 'cron --help' or the 'triggers' skill.");
     }
 
-    if (!title) die("--title is required");
-    if (!prompt) die("--prompt is required");
+    try {
+      title = requireFlagValue("title", title);
+      prompt = requireFlagValue("prompt", prompt);
+    } catch (e: any) { die(e.message); }
 
     // Exactly one of --at / --when-reply-to / --when-script-ok must be set
     const triggerFlagsPresent: string[] = [];

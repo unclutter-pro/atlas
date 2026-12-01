@@ -903,7 +903,7 @@ describe("hasPendingContinuation", () => {
 // (regression coverage for the postmortem KW24 reminder-CLI findings)
 // ---------------------------------------------------------------------------
 
-import { parseFlags, parsePositionals, resolveReminderId, parseAt } from "./manage-reminders.ts";
+import { parseFlags, parsePositionals, resolveReminderId, parseAt, requireFlagValue } from "./manage-reminders.ts";
 
 describe("parsePositionals", () => {
   test("returns only non-flag tokens, in order", () => {
@@ -946,6 +946,34 @@ describe("resolveReminderId", () => {
   test("rejects zero and negative ids", () => {
     expect(() => resolveReminderId("0", [], "cancel")).toThrow(/Invalid reminder id/);
     expect(() => resolveReminderId("-3", [], "cancel")).toThrow(/Invalid reminder id/);
+  });
+});
+
+describe("requireFlagValue", () => {
+  // `reminder add --title "X" --prompt "Y"` (space instead of `=`) hit this
+  // three times in practice (#1544/#1545 on 2026-11-15, #1759/#1760 on
+  // 2026-11-26): parseFlags() maps the valueless `--title` to the literal
+  // string "true", "X" is dropped as an unrelated positional, and the
+  // reminder is created with a useless title/prompt and no error.
+  test("passes through a real value unchanged", () => {
+    expect(requireFlagValue("title", "Standup")).toBe("Standup");
+  });
+
+  test("throws when the flag was omitted entirely", () => {
+    expect(() => requireFlagValue("title", "")).toThrow(/--title is required/);
+  });
+
+  test('throws when the flag was passed without a value (parsed as "true")', () => {
+    expect(() => requireFlagValue("prompt", "true")).toThrow(
+      /--prompt was given without a value/,
+    );
+  });
+
+  test("a value that is literally the word true but via = is impossible to distinguish — documents the known tradeoff", () => {
+    // `--title=true` and bare `--title` both parse to the string "true" in
+    // parseFlags(); requireFlagValue can't tell them apart and rejects both.
+    // Accepted tradeoff, same one resolveReminderId() already makes for --id.
+    expect(() => requireFlagValue("title", "true")).toThrow();
   });
 });
 
