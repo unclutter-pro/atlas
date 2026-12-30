@@ -53,7 +53,7 @@ FONTS=(
   # --- Sans-serifs (Inter, IBM Plex Sans, Noto Sans, Ubuntu are already from apt) ---
   "roboto|roboto|${GOOGLE_FONTS_BASE}/roboto/Roboto%5Bwdth,wght%5D.ttf"
   "roboto|roboto|${GOOGLE_FONTS_BASE}/roboto/Roboto-Italic%5Bwdth,wght%5D.ttf"
-  "robotoflex|roboto-flex|${GOOGLE_FONTS_BASE}/robotoflex/RobotoFlex%5BGRAD,XOPQ,XTRA,YOPQ,YTAS,YTDE,YTFI,YTLC,YTUC,opsz,slnt,wdth,wght%5D.ttf"
+  "robotoflex|roboto-flex|${GOOGLE_FONTS_BASE}/robotoflex/RobotoFlex%5BGRAD,opsz,slnt,wdth,wght%5D.ttf"
   "manrope|manrope|${GOOGLE_FONTS_BASE}/manrope/Manrope%5Bwght%5D.ttf"
   "worksans|work-sans|${GOOGLE_FONTS_BASE}/worksans/WorkSans%5Bwght%5D.ttf"
   "worksans|work-sans|${GOOGLE_FONTS_BASE}/worksans/WorkSans-Italic%5Bwght%5D.ttf"
