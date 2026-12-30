@@ -1,0 +1,6 @@
+[test]
+# jsdom >=31 destructures `interceptors.decompress` from `undici` at import
+# time (used when constructing a JSDOM instance). Bun's built-in `undici`
+# shim doesn't implement that interceptor yet, so patch it in before any
+# test file can import jsdom.
+preload = ["./test-setup/jsdom-undici-shim.ts"]

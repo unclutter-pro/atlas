@@ -144,7 +144,7 @@ api.get("/config/:section", (c) => {
 });
 
 api.patch("/config", async (c) => {
-  const body = await c.req.json();
+  const body = await c.req.json<Record<string, any>>();
   const runtimePath = join(WS, ".atlas-runtime-config.json");
 
   // ─────────────────────────────────────────────────────────────
@@ -241,7 +241,7 @@ api.put("/secrets/:name", async (c) => {
   if (name.includes("/") || name.includes("..") || name.startsWith(".")) {
     return c.json({ error: "Invalid secret name" }, 400);
   }
-  const body = await c.req.json();
+  const body = await c.req.json<Record<string, any>>();
   if (!body.value || typeof body.value !== "string") {
     return c.json({ error: "Missing 'value' field" }, 400);
   }
@@ -274,7 +274,7 @@ api.get("/identity", (c) => {
 });
 
 api.put("/identity", async (c) => {
-  const body = await c.req.json();
+  const body = await c.req.json<Record<string, any>>();
   if (typeof body.content !== "string") {
     return c.json({ error: "Missing 'content' field" }, 400);
   }
@@ -289,7 +289,7 @@ api.get("/soul", (c) => {
 });
 
 api.put("/soul", async (c) => {
-  const body = await c.req.json();
+  const body = await c.req.json<Record<string, any>>();
   if (typeof body.content !== "string") {
     return c.json({ error: "Missing 'content' field" }, 400);
   }
@@ -332,7 +332,7 @@ api.get("/memory/*", (c) => {
 api.put("/memory/*", async (c) => {
   const path = c.req.path.replace("/api/v1/memory/", "");
   if (path.includes("..")) return c.json({ error: "Invalid path" }, 400);
-  const body = await c.req.json();
+  const body = await c.req.json<Record<string, any>>();
   if (typeof body.content !== "string") {
     return c.json({ error: "Missing 'content' field" }, 400);
   }
@@ -461,7 +461,7 @@ api.post("/chat/messages", async (c) => {
         userName: field("user_name"),
       };
     } else {
-      const body = await c.req.json();
+      const body = await c.req.json<Record<string, any>>();
       input = {
         content: typeof body.message === "string" ? body.message : "",
         userMail: ((body.user_mail as string | null | undefined) ?? "").toString().trim() || null,
@@ -554,7 +554,7 @@ api.get("/chat/sessions", (c) => {
 api.post("/chat/sessions", async (c) => {
   let title: string | null = null;
   try {
-    const body = await c.req.json();
+    const body = await c.req.json<Record<string, any>>();
     title = typeof body?.title === "string" ? body.title : null;
   } catch {
     // Accept empty body
