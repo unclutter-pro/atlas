@@ -93,8 +93,8 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
   # --- Create non-root user ---
   && useradd -m -s /bin/bash -G sudo agent \
   && echo "agent ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/agent \
-  # --- Node.js 22 ---
-  && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+  # --- Node.js 24 (LTS) ---
+  && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
   && apt-get install -y nodejs \
   && npm install -g npm@12 \
   && rm -rf /var/lib/apt/lists/* \
@@ -138,7 +138,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
   # --- LiteParse CLI (OCR on Client) ---
   && npm i -g @llamaindex/liteparse \
   # --- RTK (Rust Token Killer) — CLI proxy for 60-90% token savings ---
-  && RTK_VERSION="0.38.0" \
+  && RTK_VERSION="1.4.0" \
   && if [ "$ARCH" = "arm64" ]; then RTK_ARCH="aarch64-unknown-linux-gnu"; else RTK_ARCH="x86_64-unknown-linux-musl"; fi \
   && curl -fsSL "https://github.com/rtk-ai/rtk/releases/download/v${RTK_VERSION}/rtk-${RTK_ARCH}.tar.gz" \
   | tar -xz -C /usr/local/bin rtk \
