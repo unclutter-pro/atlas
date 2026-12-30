@@ -468,7 +468,7 @@ async function connectWhatsApp(): Promise<void> {
   let sendServer: Server | null = null;
 
   // Handle connection events
-  sock.ev.on("connection.update", (update) => {
+  sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
