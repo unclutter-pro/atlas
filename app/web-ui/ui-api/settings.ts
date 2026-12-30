@@ -10,7 +10,7 @@
  */
 
 import { existsSync, readFileSync } from "fs";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { getConfigSources, getEnvVarName, redactConfig, resolveConfig, type ConfigSource } from "../../lib/config";
 import { AuthLoginError, type AuthStatus, type HarnessAuth, type PendingLogin } from "../../lib/harness/auth";
 import { getDb, harnessAuth, home, isTestRun, paths, syncCrontab, toIso } from "./shared/env";

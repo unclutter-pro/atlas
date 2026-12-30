@@ -39,7 +39,7 @@ import os from "node:os";
 import { createServer } from "net";
 import type { Server } from "net";
 import { join, dirname } from "path";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { resolveConfig } from "../lib/config.ts";
 import { applyProcessTimeZone } from "../lib/timezone.ts";
 import { openDb as openSharedDb } from "../lib/db.ts";

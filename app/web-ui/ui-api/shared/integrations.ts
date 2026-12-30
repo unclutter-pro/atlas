@@ -19,7 +19,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { resolveConfig } from "../../../lib/config";
 import { home, paths } from "./env";
 
