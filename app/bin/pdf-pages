@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+for script in "$HOME/.claude/skills/pdf/scripts/pdf-pages" \
+              "/etc/claude-code/.claude/skills/pdf/scripts/pdf-pages" \
+              "$APP_DIR/defaults/skills/pdf/scripts/pdf-pages"; do
+  if [[ -f "$script" ]]; then
+    exec python3 "$script" "$@"
+  fi
+done
+echo "error: pdf-pages helper not found" >&2
+exit 1

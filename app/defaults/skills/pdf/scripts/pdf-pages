@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""pdf-pages — page-level operations on existing PDFs, rendered with Typst.
+
+Every command writes a temporary .typ file that embeds the source pages with
+`image("in.pdf", page: n)` and runs `typst compile`. Pages stay vector, keep
+their size and embedded fonts; text stays selectable. Links, bookmarks, form
+fields, annotations and metadata of the source are NOT carried over.
+
+Usage:
+  pdf-pages merge     -o OUT.pdf IN.pdf[:PAGES] [IN.pdf[:PAGES] ...]
+  pdf-pages select    -o OUT.pdf IN.pdf PAGES
+  pdf-pages split     -o OUT_DIR IN.pdf [--every N]
+  pdf-pages rotate    -o OUT.pdf IN.pdf DEGREES [--pages PAGES]
+  pdf-pages watermark -o OUT.pdf IN.pdf (--text TEXT | --stamp STAMP.pdf)
+                      [--pages PAGES] [--under] [--color HEX] [--opacity 0-1]
+                      [--angle DEG]
+  pdf-pages nup       -o OUT.pdf IN.pdf [--grid COLSxROWS] [--paper a4]
+                      [--margin 10mm] [--gap 5mm]
+  pdf-pages count     IN.pdf
+
+PAGES: comma-separated 1-based pages and ranges, `end` = last page.
+  Examples: 3   1-3,7   5-end   end-1 (reverse order)   2,1,3 (reorder)
+Common option: --typ FILE also writes the generated Typst source to FILE.
+"""
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+class UsageError(Exception):
+    pass
+
+
+def page_count(path: Path) -> int:
+    # Typst has no API to ask a PDF for its page count; pypdf only reads the
+    # page tree here, the output is rendered by Typst.
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+
+    try:
+        reader = PdfReader(path)
+        # Typst opens files that only carry an owner password (empty user password).
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise UsageError(f"{path} needs a password; decrypt it with pypdf first (see references/existing-pdfs.md)")
+        return len(reader.pages)
+    except PdfReadError as error:
+        raise UsageError(f"cannot read {path}: {error}") from error
+
+
+def parse_pages(spec: str, total: int) -> list[int]:
+    def number(token: str) -> int:
+        token = token.strip()
+        value = total if token == "end" else int(token) if token.isdigit() else None
+        if value is None or not 1 <= value <= total:
+            raise UsageError(f"page '{token}' is outside 1-{total}")
+        return value
+
+    pages: list[int] = []
+    for part in spec.split(","):
+        if not part.strip():
+            raise UsageError(f"empty entry in page list '{spec}'")
+        if "-" in part:
+            start, stop = (number(x) for x in part.split("-", 1))
+            step = 1 if stop >= start else -1
+            pages.extend(range(start, stop + step, step))
+        else:
+            pages.append(number(part))
+    return pages
+
+
+def source(path: str) -> Path:
+    file = Path(path).expanduser().resolve()
+    if not file.is_file():
+        raise UsageError(f"input not found: {path}")
+    return file
+
+
+def lit(value) -> str:
+    """Typst literal for a string or number (JSON string syntax is valid Typst)."""
+    return json.dumps(value, ensure_ascii=False) if isinstance(value, str) else str(value)
+
+
+def length(value: str) -> str:
+    if not re.fullmatch(r"\d+(\.\d+)?(mm|cm|pt|in)", value):
+        raise UsageError(f"invalid length '{value}' (use e.g. 10mm, 1cm, 12pt)")
+    return value
+
+
+def color(value: str, opacity: float) -> str:
+    if not re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
+        raise UsageError(f"invalid colour '{value}' (use a hex value like #C00000)")
+    if not 0 <= opacity <= 1:
+        raise UsageError("--opacity must be between 0 and 1")
+    return f'rgb({lit("#" + value.lstrip("#"))}).transparentize({round((1 - opacity) * 100)}%)'
+
+
+# Scales the text so its rotated bounding box covers ~80% of the page, which
+# keeps one default working from A5 to A3 and on landscape pages.
+WATERMARK = """#let watermark(body, angle, fill) = layout(size => {
+  let mark(s) = text(size: s, weight: "bold", fill: fill, body)
+  let m = measure(mark(100pt))
+  let (c, s) = (calc.abs(calc.cos(angle)), calc.abs(calc.sin(angle)))
+  let fit = calc.min(size.width / (m.width * c + m.height * s), size.height / (m.width * s + m.height * c))
+  place(center + horizon, rotate(angle, mark(100pt * fit * 0.8)))
+})"""
+
+
+def embedded(file: Path, page: int, angle: int = 0) -> str:
+    image = f"image({lit(str(file))}, page: {page})"
+    return f"rotate({angle}deg, reflow: true, {image})" if angle % 360 else image
+
+
+def page_markup(body: str, foreground: str | None = None, background: str | None = None) -> str:
+    extras = "".join(f", {key}: {value}" for key, value in
+                     (("foreground", foreground), ("background", background)) if value)
+    return f"#page(width: auto, height: auto, margin: 0pt{extras})[#{body}]"
+
+
+def compile_typst(lines: list[str], output: Path, keep_typ: str | None) -> None:
+    if not shutil.which("typst"):
+        raise UsageError("typst is not installed or not on PATH")
+    source_text = "\n".join(lines) + "\n"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="pdf-pages-") as folder:
+        typ = Path(folder) / "pages.typ"
+        typ.write_text(source_text)
+        result = subprocess.run(["typst", "compile", "--root", "/", str(typ), str(output)],
+                                capture_output=True, text=True)
+    if keep_typ:
+        Path(keep_typ).write_text(source_text)
+    if result.stderr:
+        sys.stderr.write(result.stderr)
+    if result.returncode != 0:
+        raise UsageError(f"typst compile failed for {output}")
+
+
+def cmd_merge(args) -> list[tuple[list[str], Path]]:
+    lines = []
+    for item in args.inputs:
+        path, spec = item, ""
+        if not Path(item).is_file() and ":" in item:
+            path, _, spec = item.rpartition(":")
+        file = source(path)
+        total = page_count(file)
+        for page in parse_pages(spec or "1-end", total):
+            lines.append(page_markup(embedded(file, page)))
+    return [(lines, Path(args.output))]
+
+
+def cmd_select(args):
+    file = source(args.input)
+    pages = parse_pages(args.pages, page_count(file))
+    return [([page_markup(embedded(file, page)) for page in pages], Path(args.output))]
+
+
+def cmd_split(args):
+    if args.every < 1:
+        raise UsageError("--every must be at least 1")
+    file = source(args.input)
+    total = page_count(file)
+    folder = Path(args.output)
+    width = max(3, len(str(total)))
+    jobs = []
+    for start in range(1, total + 1, args.every):
+        stop = min(start + args.every - 1, total)
+        name = f"{file.stem}-{start:0{width}d}.pdf" if args.every == 1 else \
+            f"{file.stem}-{start:0{width}d}-{stop:0{width}d}.pdf"
+        jobs.append(([page_markup(embedded(file, page)) for page in range(start, stop + 1)], folder / name))
+    return jobs
+
+
+def cmd_rotate(args):
+    if args.degrees % 90:
+        raise UsageError("DEGREES must be a multiple of 90 (90, 180, 270, -90)")
+    file = source(args.input)
+    total = page_count(file)
+    chosen = set(parse_pages(args.pages, total)) if args.pages else set(range(1, total + 1))
+    lines = [page_markup(embedded(file, page, args.degrees if page in chosen else 0))
+             for page in range(1, total + 1)]
+    return [(lines, Path(args.output))]
+
+
+def cmd_watermark(args):
+    if bool(args.text) == bool(args.stamp):
+        raise UsageError("pass exactly one of --text or --stamp")
+    file = source(args.input)
+    total = page_count(file)
+    chosen = set(parse_pages(args.pages, total)) if args.pages else set(range(1, total + 1))
+    if args.stamp:
+        stamp = source(args.stamp)
+        mark = f'image({lit(str(stamp))}, page: 1, width: 100%, height: 100%, fit: "contain")'
+    else:
+        fill = color(args.color, args.opacity)
+        mark = f"watermark({lit(args.text)}, {-args.angle}deg, {fill})"
+    key = "background" if args.under else "foreground"
+    lines = [WATERMARK] if args.text else []
+    lines += [page_markup(embedded(file, page), **({key: mark} if page in chosen else {}))
+             for page in range(1, total + 1)]
+    return [(lines, Path(args.output))]
+
+
+def cmd_nup(args):
+    match = re.fullmatch(r"(\d+)x(\d+)", args.grid)
+    if not match or 0 in (int(match[1]), int(match[2])):
+        raise UsageError("--grid must look like 2x1 or 2x2")
+    cols, rows = int(match[1]), int(match[2])
+    if not re.fullmatch(r"[a-z0-9-]+", args.paper):
+        raise UsageError(f"invalid paper name '{args.paper}'")
+    file = source(args.input)
+    total = page_count(file)
+    flipped = "true" if cols > rows else "false"
+    lines = [f'#set page(paper: {lit(args.paper)}, flipped: {flipped}, margin: {length(args.margin)})']
+    per_sheet = cols * rows
+    for start in range(1, total + 1, per_sheet):
+        cells = ", ".join(
+            f'align(center + horizon, image({lit(str(file))}, page: {page}, width: 100%, height: 100%, fit: "contain"))'
+            for page in range(start, min(start + per_sheet, total + 1)))
+        if start > 1:
+            lines.append("#pagebreak()")
+        lines.append(f"#grid(columns: ({', '.join(['1fr'] * cols)}), rows: ({', '.join(['1fr'] * rows)}), "
+                     f"gutter: {length(args.gap)}, {cells})")
+    return [(lines, Path(args.output))]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="pdf-pages", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def command(name, func, help_text, output=True):
+        p = sub.add_parser(name, help=help_text)
+        if output:
+            p.add_argument("-o", "--output", required=True)
+            p.add_argument("--typ", help="also write the generated Typst source here")
+        p.set_defaults(func=func)
+        return p
+
+    p = command("merge", cmd_merge, "concatenate PDFs or page ranges of them")
+    p.add_argument("inputs", nargs="+", metavar="IN.pdf[:PAGES]")
+    p = command("select", cmd_select, "extract and/or reorder pages")
+    p.add_argument("input")
+    p.add_argument("pages")
+    p = command("split", cmd_split, "write one PDF per page (or per N pages) into OUT_DIR")
+    p.add_argument("input")
+    p.add_argument("--every", type=int, default=1)
+    p = command("rotate", cmd_rotate, "rotate pages clockwise")
+    p.add_argument("input")
+    p.add_argument("degrees", type=int)
+    p.add_argument("--pages")
+    p = command("watermark", cmd_watermark, "overlay a text watermark or a stamp PDF")
+    p.add_argument("input")
+    p.add_argument("--text")
+    p.add_argument("--stamp")
+    p.add_argument("--pages")
+    p.add_argument("--under", action="store_true", help="draw behind the page content")
+    p.add_argument("--color", default="#808080")
+    p.add_argument("--opacity", type=float, default=0.25)
+    p.add_argument("--angle", type=float, default=45, help="counter-clockwise, default 45")
+    p = command("nup", cmd_nup, "place several pages per sheet")
+    p.add_argument("input")
+    p.add_argument("--grid", default="2x1")
+    p.add_argument("--paper", default="a4")
+    p.add_argument("--margin", default="10mm")
+    p.add_argument("--gap", default="5mm")
+    p = command("count", None, "print the page count", output=False)
+    p.add_argument("input")
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "count":
+            print(page_count(source(args.input)))
+            return 0
+        jobs = args.func(args)
+        if len(jobs) > 1 and args.typ:
+            raise UsageError("--typ is not supported for split")
+        for lines, output in jobs:
+            compile_typst(lines, output, args.typ)
+            print(f"✓ {output}")
+    except UsageError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

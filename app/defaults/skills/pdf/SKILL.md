@@ -1,6 +1,6 @@
 ---
 name: pdf
-description: "Use this skill for any PDF authoring or post-processing task that doesn't require READING the content. CREATE / GENERATE / PRODUCE PDFs from scratch — reports, invoices, business letters, memos, status updates, market analyses, proposals (Typst engine, charts via Cetz, four bundled templates: report, invoice, letter, memo). FILL existing PDF forms — text fields, checkboxes, radio buttons. MERGE / SPLIT / ROTATE / WATERMARK / ENCRYPT existing PDFs via qpdf and pypdf. Embed ZUGFeRD / Factur-X XML for EU e-invoices. Triggers: 'erstelle PDF', 'baue Rechnung', 'mache einen Bericht als PDF', 'create a PDF', 'generate a report', 'render an invoice', 'business letter', 'Geschäftsbrief', 'Memo', 'merge PDFs', 'split a PDF', 'rotate pages', 'watermark this PDF', 'encrypt PDF', 'PDF Formular ausfüllen', 'fill this form'. Do NOT use for READING / EXTRACTING text from existing PDFs or OCR on scanned documents — use the `document-parse` skill (LiteParse)."
+description: "Use this skill for any PDF authoring or post-processing task that doesn't require READING the content. CREATE / GENERATE / PRODUCE PDFs from scratch — reports, invoices, business letters, memos, status updates, market analyses, proposals (Typst engine, charts via Cetz, four bundled templates: report, invoice, letter, memo). FILL existing PDF forms — text fields, checkboxes, radio buttons. MERGE / SPLIT / REORDER / ROTATE / WATERMARK / N-UP existing PDFs via Typst (`pdf-pages`), ENCRYPT via pypdf. Embed ZUGFeRD / Factur-X XML for EU e-invoices. Triggers: 'erstelle PDF', 'baue Rechnung', 'mache einen Bericht als PDF', 'create a PDF', 'generate a report', 'render an invoice', 'business letter', 'Geschäftsbrief', 'Memo', 'merge PDFs', 'split a PDF', 'rotate pages', 'watermark this PDF', 'encrypt PDF', 'PDF Formular ausfüllen', 'fill this form'. Do NOT use for READING / EXTRACTING text from existing PDFs or OCR on scanned documents — use the `document-parse` skill (LiteParse)."
 ---
 
 # PDF Generation Skill
@@ -19,9 +19,11 @@ Produces professional, brand-consistent PDFs with **Typst** as the primary engin
 - **Custom PDFs** — own `.typ` source with full Typst flexibility
 
 **Work with existing PDFs:**
-- **Fill PDF forms** — text fields, checkboxes, radio buttons → [references/forms.md](references/forms.md)
-- **Merge, split, rotate** — combine, extract page ranges, rotate pages → [references/existing-pdfs.md](references/existing-pdfs.md)
-- **Watermark, encrypt, repair** — qpdf and pypdf one-liners → [references/existing-pdfs.md](references/existing-pdfs.md)
+- **Fill PDF forms** — text fields, checkboxes, radio buttons, via pypdf (Typst can't edit form fields) → [references/forms.md](references/forms.md)
+- **Merge, split, reorder, rotate, watermark, n-up** — `pdf-pages` (Typst) → [references/existing-pdfs.md](references/existing-pdfs.md)
+- **Encrypt / decrypt** — pypdf, because Typst can't write encrypted PDFs → [references/existing-pdfs.md](references/existing-pdfs.md)
+
+`pdf-pages` re-renders pages through Typst. Page sizes, vectors, fonts and selectable text are kept. Links, bookmarks, form fields, metadata and attachments are dropped. When those must survive, use pypdf `PdfWriter.append` instead (see the reference).
 
 ### Form-filling decision tree
 
@@ -58,7 +60,7 @@ build-pdf memo \
 build-pdf path/to/custom.typ output/custom.pdf
 ```
 
-`build-pdf` and `invoice-zugferd` are installed on PATH. Their implementations live in this skill's `scripts/` directory; user overrides in `~/.claude/skills/pdf/scripts/` take precedence.
+`build-pdf`, `pdf-pages` and `invoice-zugferd` are installed on PATH. Their implementations live in this skill's `scripts/` directory; user overrides in `~/.claude/skills/pdf/scripts/` take precedence.
 
 ## The four bundled templates
 
@@ -173,7 +175,7 @@ Full theme list, token explanations, brand-override JSON shape in [references/th
 For German B2B and EU public-sector invoices, the `invoice` template pairs with the `scripts/invoice-zugferd` helper to embed a CII XML (EN 16931 profile):
 
 ```bash
-build-pdf invoice --data invoice.json invoice.pdf
+build-pdf invoice --pdf-standard a-3b --data invoice.json invoice.pdf
 invoice-zugferd invoice.pdf invoice.json invoice_factur-x.pdf
 ```
 
@@ -189,7 +191,7 @@ Before delivering a PDF:
 - [ ] Footer with date/version if the user will share externally
 - [ ] PDF opens cleanly (`head -c 8 my.pdf` → `%PDF-1.7`)
 - [ ] File size sane (< 3 MB for a 15-page report unless heavy images)
-- [ ] For Factur-X invoices: `facturx-xmlcheck out.pdf` passes (schema + schematron)
+- [ ] For Factur-X invoices: `facturx-pdfextractxml out.pdf fx.xml && facturx-xmlcheck fx.xml` passes (XSD check, see [references/zugferd.md](references/zugferd.md))
 
 ## Common pitfalls
 
@@ -211,8 +213,9 @@ build-pdf memo --title "Stand $(date +%V)" /tmp/memo.pdf && xdg-open /tmp/memo.p
 # Iterate on a custom template — auto-recompile on save:
 typst watch my-report.typ my-report.pdf
 
-# Combine multiple PDFs (see references/existing-pdfs.md):
-qpdf --empty --pages report.pdf invoice.pdf -- bundle.pdf
+# Combine multiple PDFs, then stamp a draft marker (see references/existing-pdfs.md):
+pdf-pages merge -o bundle.pdf report.pdf appendix.pdf:2-end
+pdf-pages watermark -o bundle-draft.pdf bundle.pdf --text "ENTWURF"
 ```
 
 ## Writing your own templates
@@ -233,8 +236,10 @@ pdf/
 │   └── letter-sample.json
 ├── scripts/
 │   ├── build-pdf                     One-command typst compile wrapper
+│   ├── pdf-pages                     Merge/split/rotate/watermark/n-up existing PDFs via Typst
 │   ├── invoice-zugferd               Embeds Factur-X XML into rendered invoice
-│   └── *.py                          PDF form-filling helpers (see references/forms.md)
+│   └── *.py                          PDF form-filling helpers, pypdf (see references/forms.md)
+├── tests/                            Unit tests for pdf-pages and the pypdf helpers
 └── references/
     ├── writing-reports.md            How to write a good report — workflow, structure, voice, pitfalls
     ├── writing-memos.md              How to keep memos single-page and operational
@@ -242,7 +247,7 @@ pdf/
     ├── charts.md                     Cetz / cetz-plot chart patterns and anti-patterns
     ├── themes-and-fonts.md           6 built-in themes, font swap recipes, brand override
     ├── zugferd.md                    Factur-X profile choices, EN 16931 mapping, recipient compatibility
-    ├── existing-pdfs.md              Merge, split, rotate, watermark, encrypt existing PDFs
+    ├── existing-pdfs.md              pdf-pages operations, what survives them, encryption
     └── forms.md                      Filling existing PDF forms (radio, checkbox, text fields)
 ```
 
