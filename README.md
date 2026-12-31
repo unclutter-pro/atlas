@@ -23,7 +23,7 @@ Atlas uses an **inbox-based communication model**: all triggers (cron jobs, webh
 ### 1. Build
 
 ```bash
-git clone https://github.com/mxzinke/atlas.git
+git clone https://github.com/unclutter-pro/atlas.git
 cd atlas
 docker compose build
 ```

@@ -1,7 +1,7 @@
 # ============================================================
 # Stage 1: Compile trigger-runner to a native Bun binary
 # ============================================================
-FROM oven/bun:1 AS trigger-builder
+FROM oven/bun:1.5.0 AS trigger-builder
 
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
@@ -35,7 +35,7 @@ RUN ARCH=$(uname -m) && \
 # ============================================================
 # Stage 2: Compile web-ui (Bun.serve + bundled React frontend) to a native binary
 # ============================================================
-FROM oven/bun:1 AS web-ui-builder
+FROM oven/bun:1.5.0 AS web-ui-builder
 
 WORKDIR /build
 
@@ -101,24 +101,24 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
   # --- Bun ---
   && ARCH=$(dpkg --print-architecture) \
   && if [ "$ARCH" = "arm64" ]; then BUN_ARCH="aarch64"; else BUN_ARCH="x64"; fi \
-  && curl -fsSL "https://github.com/oven-sh/bun/releases/latest/download/bun-linux-${BUN_ARCH}.zip" -o /tmp/bun.zip \
+  && curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-${BUN_ARCH}.zip" -o /tmp/bun.zip \
   && unzip -o /tmp/bun.zip -d /tmp/bun-extract \
   && mv /tmp/bun-extract/*/bun /usr/local/bin/bun \
   && chmod +x /usr/local/bin/bun \
   && ln -sf /usr/local/bin/bun /usr/local/bin/bunx \
   && rm -rf /tmp/bun.zip /tmp/bun-extract \
   # --- Supercronic ---
-  && SUPERCRONIC_URL="https://github.com/aptible/supercronic/releases/download/v0.2.50/supercronic-linux-${ARCH}" \
+  && SUPERCRONIC_URL="https://github.com/aptible/supercronic/releases/download/v0.2.52/supercronic-linux-${ARCH}" \
   && curl -fsSL "$SUPERCRONIC_URL" -o /usr/local/bin/supercronic \
   && chmod +x /usr/local/bin/supercronic \
   # --- Typst ---
-  && TYPST_VERSION="0.14.2" \
+  && TYPST_VERSION="0.15.1" \
   && if [ "$ARCH" = "arm64" ]; then TYPST_ARCH="aarch64"; else TYPST_ARCH="x86_64"; fi \
   && curl -fsSL "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-${TYPST_ARCH}-unknown-linux-musl.tar.xz" \
   | tar -xJ --strip-components=1 -C /usr/local/bin "typst-${TYPST_ARCH}-unknown-linux-musl/typst" \
   && chmod +x /usr/local/bin/typst \
   # --- npm globals ---
-  && npm install -g --allow-scripts=agent-browser agent-browser docx \
+  && npm install -g --allow-scripts=agent-browser agent-browser@0.45.1 docx@9.23.0 \
   # Install chrome (for arm64 no native install is possible)
   && if [ "$ARCH" = "arm64" ]; \
   # Install for add-apt-repository (only ARM64)
@@ -133,10 +133,10 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
   # --- Python packages (messaging addons + office skills: defusedxml/lxml power docx/pptx/xlsx unpack·pack·validate) ---
   && pip install --break-system-packages pyyaml html2text factur-x lxml defusedxml openpyxl pandas pillow pdf2image pdfplumber \
   # --- Claude Code CLI ---
-  && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.282 \
+  && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358 \
   && claude --version \
   # --- LiteParse CLI (OCR on Client) ---
-  && npm i -g @llamaindex/liteparse \
+  && npm i -g @llamaindex/liteparse@2.26.0 \
   # --- RTK (Rust Token Killer) — CLI proxy for 60-90% token savings ---
   && RTK_VERSION="0.38.0" \
   && if [ "$ARCH" = "arm64" ]; then RTK_ARCH="aarch64-unknown-linux-gnu"; else RTK_ARCH="x86_64-unknown-linux-musl"; fi \
@@ -146,7 +146,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
   # --- Homebrew — installed directly into agent home dir for persistence.
   # Pinned to a release tag: brew dropped support for installing off the
   # master branch tarball. ---
-  && HOMEBREW_VERSION="7.0.1" \
+  && HOMEBREW_VERSION="7.0.24" \
   && mkdir -p /home/agent/.homebrew \
   && curl -fsSL "https://github.com/Homebrew/brew/archive/refs/tags/${HOMEBREW_VERSION}.tar.gz" \
   | tar xz --strip-components 1 -C /home/agent/.homebrew \
