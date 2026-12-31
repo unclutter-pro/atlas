@@ -93,8 +93,8 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
   # --- Create non-root user ---
   && useradd -m -s /bin/bash -G sudo agent \
   && echo "agent ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/agent \
-  # --- Node.js 22 ---
-  && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+  # --- Node.js 24 (LTS) ---
+  && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
   && apt-get install -y nodejs \
   && npm install -g npm@12 \
   && rm -rf /var/lib/apt/lists/* \

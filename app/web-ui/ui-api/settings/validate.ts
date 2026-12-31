@@ -11,7 +11,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { getConfigDefaults } from "../../../lib/config";
 
 export interface ValidationIssue {
@@ -69,6 +69,7 @@ function schema() {
 }
 
 export function validateConfigYaml(content: string): ValidationResult {
+  if (content.trim() === "") return { syntaxError: null, issues: [] };
   let parsed: unknown;
   try {
     parsed = yaml.load(content);

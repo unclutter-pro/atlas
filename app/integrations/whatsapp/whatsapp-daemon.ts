@@ -21,6 +21,9 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
+  isPnUser,
+  isLidUser,
+  jidNormalizedUser,
   type WASocket,
   type BaileysEventMap,
   type WAMessage,
@@ -28,6 +31,7 @@ import makeWASocket, {
   getContentType,
 } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
+import qrcodeTerminal from "qrcode-terminal";
 import { createServer, type Server } from "net";
 import { existsSync, mkdirSync, writeFileSync, unlinkSync } from "fs";
 import { join, extname } from "path";
@@ -97,10 +101,28 @@ function jidToPhone(jid: string): string {
 }
 
 /**
- * Check if a JID is a personal DM (not a group).
+ * Check if a JID is a personal DM (not a group), whether it is addressed by
+ * phone number or by LID.
  */
 function isPersonalJid(jid: string): boolean {
-  return jid.endsWith("@s.whatsapp.net");
+  return isPnUser(jid) || isLidUser(jid);
+}
+
+/**
+ * Resolve the phone-number JID of a message's chat. `key.remoteJid` is a LID
+ * for chats WhatsApp now addresses by LID; `key.remoteJidAlt` carries the
+ * other form. Falls back to the socket's LID↔phone-number mapping when
+ * neither key field already holds the phone-number form.
+ */
+async function resolvePhoneJid(sock: WASocket, key: WAMessage["key"]): Promise<string | null> {
+  const { remoteJid, remoteJidAlt } = key;
+  if (remoteJid && isPnUser(remoteJid)) return remoteJid;
+  if (remoteJidAlt && isPnUser(remoteJidAlt)) return remoteJidAlt;
+  if (remoteJid && isLidUser(remoteJid)) {
+    const pn = await sock.signalRepository.lidMapping.getPNForLID(remoteJid);
+    return pn ? jidNormalizedUser(pn) : null;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +180,12 @@ async function handleIncomingMessage(sock: WASocket, msg: WAMessage): Promise<vo
   // Skip status broadcasts
   if (jid === "status@broadcast") return;
 
-  const sender = jidToPhone(jid);
+  const phoneJid = await resolvePhoneJid(sock, msg.key);
+  if (!phoneJid) {
+    log(`Skipping message from ${jid}: no phone-number mapping available yet`);
+    return;
+  }
+  const sender = jidToPhone(phoneJid);
   const pushName = msg.pushName ?? "";
   const timestamp = String(msg.messageTimestamp ?? Date.now());
 
@@ -434,7 +461,6 @@ async function connectWhatsApp(): Promise<void> {
       keys: makeCacheableSignalKeyStore(state.keys, logger as any),
     },
     logger: logger as any,
-    printQRInTerminal: true,
     generateHighQualityLinkPreview: false,
     syncFullHistory: false,
   });
@@ -442,12 +468,12 @@ async function connectWhatsApp(): Promise<void> {
   let sendServer: Server | null = null;
 
   // Handle connection events
-  sock.ev.on("connection.update", (update) => {
+  sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
       log("QR code generated — scan with WhatsApp mobile app (Settings → Linked Devices → Link a Device)");
-      // QR is printed to terminal by printQRInTerminal: true
+      qrcodeTerminal.generate(qr, { small: true });
       // Also save as PNG image so the Atlas agent can send it to the user
       try {
         await QRCode.toFile(QR_IMAGE_PATH, qr, { width: 512, margin: 2 });
