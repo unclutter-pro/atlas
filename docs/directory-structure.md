@@ -54,7 +54,7 @@ app/
 │   ├── trigger-channel-*-inject.md        # Channel-specific IPC injection templates
 │   ├── trigger-channel-*-farewell.md      # Channel-specific session-end prompts
 │   └── trigger-pre-compact.md             # Pre-compaction memory flush prompt
-├── nginx.conf                  # nginx reverse proxy config
+├── nginx.conf.template         # nginx reverse proxy config, listen address templated
 ├── entrypoint.sh               # Container entrypoint (permission fix + supervisord)
 └── init.sh                     # Container startup script
 ```

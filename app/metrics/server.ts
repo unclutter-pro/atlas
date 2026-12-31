@@ -299,6 +299,12 @@ function collectEmailPollerMetrics(): MetricLine[] {
 
 const server = Bun.serve({
   port: PORT,
+  // No auth on /metrics (see file header), so this must not reach further than
+  // the scraper it's meant for. Default 0.0.0.0 keeps in-cluster scraping
+  // (Prometheus hitting the pod IP) working; docker-compose's host network
+  // mode sets ATLAS_LISTEN_ADDR=127.0.0.1 to keep it off the host's other
+  // interfaces (LAN, VPN, etc.) — scrape it locally or via an authenticated proxy.
+  hostname: process.env.ATLAS_LISTEN_ADDR || "0.0.0.0",
   fetch(req) {
     const url = new URL(req.url);
 

@@ -58,6 +58,12 @@ const LEGACY_REDIRECTS: Record<string, LegacyRedirect> = {
 export function createServer(port: number) {
   return Bun.serve({
     port,
+    // Only nginx talks to this server, and it does so over loopback
+    // (proxy_pass http://127.0.0.1:3000 — see app/nginx.conf.template).
+    // Bind loopback unconditionally rather than following ATLAS_LISTEN_ADDR:
+    // unlike nginx, this port has no reason to ever listen on a non-loopback
+    // address, in host network mode or otherwise.
+    hostname: "127.0.0.1",
     development: process.env.NODE_ENV === "development",
     routes: {
       ...Object.fromEntries(spaRoutePatterns().map((path) => [path, frontend])),

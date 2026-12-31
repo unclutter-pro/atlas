@@ -266,7 +266,7 @@ Receives external webhook events. The request body becomes `{{payload}}` in the 
 
 ## nginx proxy
 
-The web-ui listens on port 3000. nginx listens on 8080, proxies everything to it and rate-limits to 10 requests/second with a burst of 20 (excess requests get 503). `/ui/api/chat/` has its own location with buffering off, a 180 s read timeout (SSE and inline STT) and a 26 MB body limit for voice messages. Config: `app/nginx.conf`.
+The web-ui listens on `127.0.0.1:3000` only. nginx listens on `$ATLAS_LISTEN_ADDR:8080` (default `0.0.0.0`; docker-compose sets `127.0.0.1` — see README.md "Networking") and proxies everything to the web-ui, rate-limited to 10 requests/second with a burst of 20 (excess requests get 503). `/ui/api/chat/` has its own location with buffering off, a 180 s read timeout (SSE and inline STT) and a 26 MB body limit for voice messages. Config template: `app/nginx.conf.template`, rendered to `/etc/nginx/sites-available/atlas` by `entrypoint.sh` on container start.
 
 ## Styling
 

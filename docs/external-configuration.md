@@ -75,7 +75,7 @@ The optional `email.folders` block (per-role server folder overrides for archive
 | Variable | config.yml path | Default |
 |---|---|---|
 | `ATLAS_STT_ENABLED` | `stt.enabled` | `true` |
-| `ATLAS_STT_URL` | `stt.url` | `"http://stt:5092/..."` |
+| `ATLAS_STT_URL` | `stt.url` | `"http://127.0.0.1:5092/..."` |
 | `ATLAS_WEBHOOK_RELAY_URL` | `webhook.relay_url` | `"https://webhooks.unclutter.pro"` |
 | `ATLAS_PROJECTS_DIR` | `workspace.projects_dir` | `"$HOME/projects"` |
 

@@ -1,9 +1,15 @@
 limit_req_zone $binary_remote_addr zone=atlas:10m rate=10r/s;
 
 server {
-    # listen on 0.0.0.0:8080 inside container; host-side binding
-    # (127.0.0.1:8080:8080 in docker-compose.yml) restricts external access.
-    listen 8080;
+    # __ATLAS_LISTEN_ADDR__ is rendered by entrypoint.sh from
+    # $ATLAS_LISTEN_ADDR before nginx starts. Default 0.0.0.0: in the default
+    # bridge network mode, docker-compose only publishes
+    # 127.0.0.1:8080:8080, so binding every interface inside the container is
+    # still only reachable via that loopback-restricted host port. In
+    # `network_mode: host`, this listen address IS a host interface, so
+    # compose sets ATLAS_LISTEN_ADDR=127.0.0.1 there to keep the dashboard off
+    # the host's other interfaces (LAN, VPN, etc.).
+    listen __ATLAS_LISTEN_ADDR__:8080;
     server_name localhost;
 
     limit_req zone=atlas burst=20 nodelay;
