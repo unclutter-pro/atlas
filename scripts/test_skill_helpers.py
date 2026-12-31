@@ -65,6 +65,13 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Templates bundled", result.stdout)
 
+    def test_pdf_pages_launcher_finds_helper_from_another_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = subprocess.run(["bash", str(ROOT / "app/bin/pdf-pages"), "--help"],
+                                    cwd=folder, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("merge", result.stdout)
+
     def test_office_imports_resolve_to_one_implementation(self):
         # The office links exist only in the image; rebuild that layout from the Dockerfile's loop.
         match = re.search(r"for skill in ([\w ]+); do\s*\\\s*ln -sfn (\S+) /etc/claude-code/\.claude/(\S+);",

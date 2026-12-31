@@ -29,6 +29,7 @@ Templates bundled in the skill:
   memo     --title "..." --to "..." --from "..." --date "..."
 
 Custom: pass a path to any .typ file as the first argument.
+Any template: --pdf-standard a-3b (or a-2b, ua-1, ...) is passed to typst compile.
 EOF
 }
 
@@ -69,6 +70,7 @@ fi
 # For --data, resolve the path to absolute so the template can read it via
 # json("/abs/path.json") regardless of cwd.
 INPUTS=()
+TYPST_FLAGS=()
 OUTPUT=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -88,6 +90,13 @@ while [ $# -gt 0 ]; do
       fi
       DATA_ABS="$(realpath "$DATA_VAL")"
       INPUTS+=("--input" "data=${DATA_ABS}")
+      ;;
+    --pdf-standard=*|--pdf-standard)
+      if [[ "$1" == --pdf-standard=* ]]; then
+        TYPST_FLAGS+=("--pdf-standard" "${1#--pdf-standard=}"); shift
+      else
+        TYPST_FLAGS+=("--pdf-standard" "${2:-}"); shift 2
+      fi
       ;;
     --*=*)
       INPUTS+=("--input" "${1#--}")
@@ -129,6 +138,7 @@ trap 'rm -f "$ERRFILE"' EXIT
 set +e
 typst compile \
   --root / \
+  "${TYPST_FLAGS[@]}" \
   "${INPUTS[@]}" \
   "$TEMPLATE" \
   "$OUTPUT" 2> "$ERRFILE"

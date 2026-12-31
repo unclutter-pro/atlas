@@ -4,7 +4,8 @@
 Produces an EU-conform e-invoice (EN 16931) by:
   1. Reading the JSON used to render the PDF (same shape as templates/invoice.typ expects).
   2. Generating a CII (Cross-Industry Invoice) XML for the EN 16931 standard.
-  3. Embedding the XML as a Factur-X attachment into the PDF (PDF/A-3 compliant).
+  3. Embedding the XML as a Factur-X attachment plus XMP metadata. The result is PDF/A-3
+     only if the input was rendered with `build-pdf invoice --pdf-standard a-3b`.
 
 Usage:
     invoice-zugferd <invoice.pdf> <invoice.json> [output.pdf]

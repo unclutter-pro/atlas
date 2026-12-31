@@ -1,105 +1,119 @@
 # Working with Existing PDFs
 
-Operations on PDFs that already exist: merge, split, rotate, watermark, encrypt, render to images. For reading text or running OCR use the `document-parse` skill. For filling fillable PDF forms use [forms.md](forms.md).
+Operations on PDFs that already exist: merge, split, reorder, rotate, watermark, n-up, encrypt, render to images. For reading text or running OCR use the `document-parse` skill. For filling PDF forms use [forms.md](forms.md).
 
-**Default toolchain**: `qpdf` (CLI, structural ops) + `pypdf` (Python, in-memory page manipulation). Both are pre-installed in the container. Don't reach for pdf-lib, reportlab, or pdfjs-dist — they aren't part of this skill.
+**Toolchain**:
 
-## Merge
+- **Typst** (`pdf-pages` helper) for every page-level operation. Typst embeds source pages with `image("in.pdf", page: n)` and writes a new PDF.
+- **pypdf** only where Typst can't help: password protection / decryption and AcroForm filling. `pdf-pages` also uses it to count pages.
 
-```bash
-# Concatenate full files
-qpdf --empty --pages a.pdf b.pdf c.pdf -- merged.pdf
+Don't reach for qpdf, pdftk, pdf-lib or reportlab. They are not installed.
 
-# Concatenate specific pages from different files
-qpdf --empty --pages doc1.pdf 1-3 doc2.pdf 5-7 doc3.pdf 2,4 -- combined.pdf
-```
+## What survives a `pdf-pages` run
 
-Python equivalent (use when you already have `PdfReader` objects in memory):
+These results were tested with Typst 0.15 on Typst-made pages and on a commercial government form:
 
-```python
-from pypdf import PdfWriter
-w = PdfWriter()
-for path in ["a.pdf", "b.pdf"]:
-    w.append(path)
-w.write("merged.pdf")
-```
+| Kept | Lost |
+|---|---|
+| Page size per page (A4, Letter and landscape pages mixed in one file) | Links and other annotations |
+| Vector content (no rasterization; file size stays about the same) | Bookmarks / outline |
+| Embedded fonts. Text stays selectable, and `pdftotext` output matches the original | AcroForm fields **and their filled values** |
+| Source `/Rotate` (pages look as they did in a viewer) | Document metadata, attachments (Factur-X XML!), tags, PDF/A status |
 
-## Split / extract pages
+Pick another route when the dropped parts matter:
 
-```bash
-# Every page as its own file
-qpdf --split-pages=1 input.pdf out_%d.pdf
+- **Links, bookmarks or form fields must survive** → use pypdf: `w = PdfWriter(); w.append("a.pdf"); w.append("b.pdf"); w.write("out.pdf")` keeps the page objects unchanged.
+- **Factur-X / ZUGFeRD invoice** → never post-process the final file. Change the source and run `build-pdf` + `invoice-zugferd` again.
+- **Password-protected input** → decrypt with pypdf first (see below). Typst reads files that only have an owner password.
 
-# Page range
-qpdf input.pdf --pages input.pdf 1,3-5,8,10-end -- subset.pdf
-```
+The watermark text is real text. Text extraction returns it mixed in with the page text, so watermark a copy and keep the original for parsing.
 
-## Rotate
+## `pdf-pages` commands
+
+`pdf-pages` is on PATH. Page lists are 1-based: `3`, `1-3,7`, `5-end`, `end-1` (reverse), `2,1,3` (reorder).
 
 ```bash
-# Rotate pages 2 through 4 by 90° clockwise
-qpdf --rotate=+90:2-4 input.pdf rotated.pdf
+# Merge: whole files or page ranges, in the order given
+pdf-pages merge -o bundle.pdf report.pdf invoice.pdf appendix.pdf:2-end
 
-# Rotate all pages 180°
-qpdf --rotate=180 input.pdf rotated.pdf
+# Select / reorder / extract pages
+pdf-pages select -o subset.pdf input.pdf 1,3-5,8-end
+pdf-pages select -o reversed.pdf input.pdf end-1
+
+# Split: one file per page, or per N pages, into a directory
+pdf-pages split -o parts/ input.pdf             # parts/input-001.pdf ...
+pdf-pages split -o parts/ input.pdf --every 10  # parts/input-001-010.pdf ...
+
+# Rotate clockwise (90, 180, 270, -90); all pages or only some
+pdf-pages rotate -o rotated.pdf input.pdf 90 --pages 2-4
+
+# Text watermark (size adapts to each page; default grey, 25 % opacity, 45°)
+pdf-pages watermark -o marked.pdf input.pdf --text "VERTRAULICH"
+pdf-pages watermark -o marked.pdf input.pdf --text "ENTWURF" --color "#C00000" --opacity 0.15 --pages 1
+
+# Stamp: first page of another PDF scaled onto each page; --under puts it behind the content
+pdf-pages watermark -o stamped.pdf input.pdf --stamp letterhead.pdf --under
+
+# N-up: several pages per sheet (landscape when columns > rows)
+pdf-pages nup -o handout.pdf slides.pdf --grid 2x2 --paper a4
+
+pdf-pages count input.pdf
 ```
 
-## Watermark / overlay
+`--under` only shows through on transparent pages. Scans and pages with a white background fill cover it.
 
-```bash
-# Stamp every page with a watermark.pdf
-qpdf input.pdf --overlay watermark.pdf -- watermarked.pdf
+## Custom page layouts in Typst
 
-# Background instead of overlay (watermark.pdf behind the content)
-qpdf input.pdf --underlay watermark.pdf -- watermarked.pdf
-```
-
-The watermark file is itself a PDF — generate one with the `build-pdf` route or via Typst:
+For anything the commands don't cover, write the `.typ` yourself. `--typ out.typ` on any command saves the generated source as a starting point. Compile with `typst compile --root / file.typ out.pdf` so absolute paths resolve.
 
 ```typst
-#set page(width: 21cm, height: 29.7cm, margin: 0pt)
-#align(center + horizon)[
-  #rotate(-30deg, text(size: 100pt, fill: rgb("#0001"))[VERTRAULICH])
+// One output page per source page, same size as the source
+#page(width: auto, height: auto, margin: 0pt)[#image("/abs/in.pdf", page: 1)]
+
+// Crop: show a 400×300 pt window starting 50 pt from the left and top
+#page(width: 400pt, height: 300pt, margin: 0pt)[
+  #place(dx: -50pt, dy: -50pt, image("/abs/in.pdf", page: 1))
 ]
+
+// Cover page made in Typst, then the original document
+#page(paper: "a4")[= Anlage 3 #v(1fr) Stand: #datetime.today().display()]
+#for n in range(1, 13) { page(width: auto, height: auto, margin: 0pt, image("/abs/in.pdf", page: n)) }
 ```
 
-## Encrypt / decrypt
+Typst can't report a PDF's page count; get it from `pdf-pages count`.
 
-```bash
-# Password-protect with separate user and owner passwords
-qpdf --encrypt user_pass owner_pass 256 --print=none --modify=none -- input.pdf encrypted.pdf
+## Encrypt / decrypt (pypdf)
 
-# Inspect the encryption state
-qpdf --show-encryption encrypted.pdf
+Typst can't write encrypted PDFs, so use pypdf:
 
-# Remove encryption (requires the password)
-qpdf --password=secret123 --decrypt encrypted.pdf decrypted.pdf
+```python
+from pypdf import PdfReader, PdfWriter
+
+# Password-protect (AES-256). Readers need user_password; owner_password lifts restrictions.
+w = PdfWriter(clone_from="input.pdf")
+w.encrypt(user_password="user-pw", owner_password="owner-pw", algorithm="AES-256",
+          permissions_flag=0)  # 0 = no printing/copying/editing for user-password holders
+w.write("encrypted.pdf")
+
+# Decrypt (needs a password)
+r = PdfReader("encrypted.pdf")
+if r.is_encrypted and not r.decrypt("user-pw"):
+    raise SystemExit("wrong password")
+PdfWriter(clone_from=r).write("decrypted.pdf")
 ```
 
-## Repair and inspect
-
-```bash
-# Check for structural issues
-qpdf --check input.pdf
-
-# Try to repair a damaged PDF
-qpdf --replace-input damaged.pdf
-
-# Optimize for web (linearize)
-qpdf --linearize input.pdf optimized.pdf
-```
+Run page operations first and encrypt last. `pdf-pages` can't open files that need a password.
 
 ## Render PDF pages to images
 
-For form-filling validation, debug rasterization, or generating page previews use **`pypdfium2`** (PDFium binding, fast and accurate):
+For form-filling validation, debug rasterization, or page previews, use **`pypdfium2`** (PDFium binding):
 
 ```python
 import pypdfium2 as pdfium
 
 pdf = pdfium.PdfDocument("document.pdf")
 for i, page in enumerate(pdf):
-    img = page.render(scale=2.0).to_pil()
-    img.save(f"page_{i+1}.png")
+    page.render(scale=2.0).to_pil().save(f"page_{i+1}.png")
 ```
 
 For a quick CLI render, `pdftoppm` from poppler-utils works too:
@@ -109,39 +123,15 @@ pdftoppm -png -r 200 document.pdf out_prefix          # all pages
 pdftoppm -png -r 300 -f 1 -l 3 document.pdf hi_res    # pages 1-3, 300 DPI
 ```
 
-## Crop a page
-
-```python
-from pypdf import PdfReader, PdfWriter
-
-r = PdfReader("input.pdf")
-w = PdfWriter()
-page = r.pages[0]
-page.mediabox.lower_left  = (50, 50)
-page.mediabox.upper_right = (550, 750)
-w.add_page(page)
-with open("cropped.pdf", "wb") as f:
-    w.write(f)
-```
-
 ## Troubleshooting
 
-**Encrypted input**
-
-```python
-from pypdf import PdfReader
-r = PdfReader("encrypted.pdf")
-if r.is_encrypted:
-    r.decrypt("password")
-```
-
-**Empty text extraction** — scanned/image-only PDF. Don't try harder here, switch to the `document-parse` skill (LiteParse with OCR).
-
-**Corrupted file** — `qpdf --check input.pdf` reports concretely what's broken; `qpdf --replace-input damaged.pdf` rebuilds the structure.
+- **`failed to load PDF` from Typst** → the file is damaged or uses features Typst's PDF reader doesn't support. Open it with pypdf (`PdfReader(path).pages`) to see whether it parses at all, then fall back to `PdfWriter.append` for merging.
+- **Empty text extraction afterwards** → the source was already image-only (scanned). `pdf-pages` doesn't remove text. Use `document-parse` with OCR.
+- **Output much larger than the inputs** → many copies of the same heavy page (e.g. a big image stamped with `--stamp` onto every page). Use a smaller vector stamp.
 
 ## See also
 
-- [forms.md](forms.md) — filling fillable PDF forms
-- `document-parse` skill — reading text, OCR, structure extraction
-- qpdf docs: <https://qpdf.readthedocs.io/>
-- pypdf docs: <https://pypdf.readthedocs.io/>
+- [forms.md](forms.md): filling PDF forms
+- `document-parse` skill: reading text, OCR, structure extraction
+- Typst image docs: <https://typst.app/docs/reference/visualize/image/>
+- pypdf encryption docs: <https://pypdf.readthedocs.io/en/stable/user/encryption-decryption.html>

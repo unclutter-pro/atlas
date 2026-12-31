@@ -22,12 +22,16 @@ The human reads the PDF, the recipient's accounting software (DATEV, SAP, Lexwar
 ## How to generate one
 
 ```bash
-# Step 1: render the visual PDF with the invoice template
-build-pdf invoice --data path/to/invoice.json invoice.pdf
+# Step 1: render the visual PDF as PDF/A-3b with the invoice template
+build-pdf invoice --pdf-standard a-3b --data path/to/invoice.json invoice.pdf
 
-# Step 2: embed the CII XML, producing the Factur-X PDF/A-3
+# Step 2: embed the CII XML and the Factur-X XMP metadata (factur-x library)
 invoice-zugferd invoice.pdf path/to/invoice.json invoice_factur-x.pdf
 ```
+
+Factur-X requires PDF/A-3. Typst only produces a PDF/A-3b base file when you pass `--pdf-standard a-3b`. Without the flag the result still carries the XML, but it is not a conformant PDF/A file. None of the installed tools fully validate PDF/A (veraPDF isn't installed).
+
+Treat `invoice_factur-x.pdf` as final. Running it through `pdf-pages` or any other Typst re-render drops the attached XML.
 
 The helper script lives in `scripts/invoice-zugferd`. It reads the same JSON the template used, so there's no data duplication and no risk of drift between the rendered values and the XML.
 
@@ -54,11 +58,12 @@ A CII XML conforming to the **EN 16931** profile. Selected fields it sets:
 
 ## Validating the output
 
-After running the helper, two validators are available:
+The factur-x package ships these CLIs. `facturx-xmlcheck` expects the XML file, not the PDF:
 
 ```bash
-# Syntactic + semantic validation against the Factur-X schematron
-~/.local/bin/facturx-xmlcheck invoice_factur-x.pdf
+# Extract the embedded XML, then validate it
+facturx-pdfextractxml invoice_factur-x.pdf factur-x.xml
+facturx-xmlcheck factur-x.xml
 
 # Re-extract the XML and inspect
 python3 -c "
@@ -70,7 +75,7 @@ print(xml.decode())
 "
 ```
 
-A green run means the XML passes both XSD (schema) and schematron (business rules) — that's the EU recipient's baseline.
+`facturx-xmlcheck` always validates against the XSD (schema). Current factur-x releases send the schematron (business rules such as `BR-CO-15`) check to a Saxon server on `localhost:5000`. Without that server the check is skipped with a warning and the command still exits 0. Read the log: "successfully validated against XSD" plus "schematron(s) have been skipped" means only the schema was checked. For a full business-rule check, use the recipient's validator or an EN 16931 validation service.
 
 ## Limitations of the current helper
 

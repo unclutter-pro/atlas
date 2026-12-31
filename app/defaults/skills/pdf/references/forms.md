@@ -292,3 +292,7 @@ If text is mispositioned:
 - **Approach A**: Check that you're using PDF coordinates from form_structure.json with `pdf_width`/`pdf_height`
 - **Approach B**: Check that image dimensions match and coordinates are accurate pixels
 - **Hybrid**: Ensure coordinate conversions are correct for visually-estimated fields
+
+## After filling
+
+The fill scripts use pypdf, because Typst can't read or write form fields. `pdf-pages` (merge, rotate, watermark) drops form fields and their values, so don't run it on a filled form. Combine filled forms with other PDFs through pypdf instead: `PdfWriter.append(...)`, see [existing-pdfs.md](existing-pdfs.md).

@@ -130,8 +130,9 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
   else agent-browser install; fi \
   && ln -sf "$(which agent-browser)" /usr/local/bin/browser \
   && npm cache clean --force \
-  # --- Python packages (messaging addons + office skills: defusedxml/lxml power docx/pptx/xlsx unpack·pack·validate) ---
-  && pip install --break-system-packages pyyaml html2text factur-x lxml defusedxml openpyxl pandas pillow pdf2image pdfplumber \
+  # --- Python packages (messaging addons + office skills: defusedxml/lxml power docx/pptx/xlsx unpack·pack·validate;
+  # pypdf[crypto] covers PDF form filling and AES encryption in the pdf skill) ---
+  && pip install --break-system-packages pyyaml html2text factur-x lxml defusedxml openpyxl pandas pillow pdf2image pdfplumber "pypdf[crypto]==7.4.2" \
   # --- Claude Code CLI ---
   && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358 \
   && claude --version \
