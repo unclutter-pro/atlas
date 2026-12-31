@@ -26,5 +26,13 @@ if [ -z "${AGENT_NAME:-}" ]; then
 fi
 export AGENT_NAME="${AGENT_NAME:-Atlas}"
 
+# Render the nginx site config from its template before supervisord (and thus
+# nginx) starts. Only __ATLAS_LISTEN_ADDR__ is substituted — sed, not
+# envsubst, because the template is full of nginx's own $variables
+# ($host, $remote_addr, ...) that must survive untouched. See
+# app/nginx.conf.template for why the address matters in host network mode.
+sed "s/__ATLAS_LISTEN_ADDR__/${ATLAS_LISTEN_ADDR:-0.0.0.0}/g" \
+  /atlas/app/nginx.conf.template > /etc/nginx/sites-available/atlas
+
 # Start supervisord directly as agent — all env vars are inherited naturally
 exec /usr/bin/supervisord -c /etc/supervisor/conf.d/atlas.conf

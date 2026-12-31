@@ -73,7 +73,7 @@ def load_config():
     return {
         "number": os.environ.get("SIGNAL_NUMBER", cfg.get("number", "")),
         "whitelist": cfg.get("whitelist", []),
-        "stt_url": os.environ.get("ATLAS_STT_URL", os.environ.get("STT_URL", stt_cfg.get("url", "http://stt:5092/v1/audio/transcriptions"))),
+        "stt_url": os.environ.get("ATLAS_STT_URL", os.environ.get("STT_URL", stt_cfg.get("url", "http://127.0.0.1:5092/v1/audio/transcriptions"))),
         "stt_enabled": os.environ.get("ATLAS_STT_ENABLED", os.environ.get("STT_ENABLED", str(stt_cfg.get("enabled", True)))).lower() not in ("false", "0", "no"),
     }
 

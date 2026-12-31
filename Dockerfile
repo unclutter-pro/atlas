@@ -197,7 +197,10 @@ RUN for skill in docx pptx xlsx; do \
 COPY app/defaults/agents/ /etc/claude-code/.claude/agents/
 COPY .claude/settings.json /atlas/app/.claude/settings.json
 COPY supervisord.conf /etc/supervisor/conf.d/atlas.conf
-COPY app/nginx.conf /etc/nginx/sites-available/atlas
+# Rendered from app/nginx.conf.template by entrypoint.sh on every start
+# (listen address depends on $ATLAS_LISTEN_ADDR) — placeholder content only,
+# so the symlink below has a target before the first render.
+RUN touch /etc/nginx/sites-available/atlas
 
 # Copy compiled trigger-runner native binary from build stage
 COPY --from=trigger-builder /build/triggers/trigger-runner /atlas/app/triggers/trigger-runner
@@ -233,6 +236,11 @@ RUN chmod +x /atlas/app/entrypoint.sh \
   && mkdir -p /var/log/nginx /var/lib/nginx/body \
   && chown -R root:agent /var/log/nginx /var/lib/nginx \
   && chmod -R 775 /var/log/nginx /var/lib/nginx \
+  # entrypoint.sh (runs as agent) rewrites this file from the template on
+  # every start, same ownership pattern as /var/log/nginx and /var/lib/nginx
+  # above.
+  && chown root:agent /etc/nginx/sites-available/atlas \
+  && chmod 664 /etc/nginx/sites-available/atlas \
   && chown -R root:agent /etc/supervisor && chmod -R 775 /etc/supervisor \
   && sed -i 's|pid /run/nginx.pid;|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf \
   && ln -sf /etc/supervisor/conf.d/atlas.conf /etc/supervisor/supervisord.conf

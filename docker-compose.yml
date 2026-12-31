@@ -1,10 +1,21 @@
-version: "3.8"
-
 services:
   atlas:
     build: .
     container_name: atlas
     restart: unless-stopped
+    # Host networking: native IPv4+IPv6 and direct access to host-side VPN
+    # interfaces (NetBird, WireGuard, Tailscale, ...) for outbound traffic and
+    # for integrations that need to reach LAN/VPN-only hosts. There is no
+    # per-service port mapping to cover in bridge mode, and no extra NAT hop.
+    #
+    # Trade-off: every listener the container runs binds directly onto host
+    # interfaces, so nginx and the internal backends it fronts are reachable
+    # from anywhere the host is, not just from docker-proxy's loopback
+    # mapping. ATLAS_LISTEN_ADDR=127.0.0.1 below keeps the web UI off the
+    # host's LAN/VPN interfaces; expose it remotely only through a reverse
+    # proxy you control. See README.md "Networking" for the bridge-mode
+    # alternative.
+    network_mode: host
     volumes:
       - ./volume:/home/agent
       - ./logs:/atlas/logs
@@ -16,6 +27,11 @@ services:
       # changing this if only Atlas (not the rest of the container) should use
       # a different zone.
       - TZ=Europe/Berlin
+      # nginx listens on this address instead of 0.0.0.0 — required in host
+      # network mode (see above), where 0.0.0.0 would publish the dashboard
+      # on every host interface. Keep this at 127.0.0.1 unless you front
+      # Atlas with something else that needs a non-loopback listener.
+      - ATLAS_LISTEN_ADDR=127.0.0.1
       # --- Core ---
       # - ATLAS_AGENT_NAME=Atlas          # Display name (alias: AGENT_NAME)
       # - ATLAS_AGENT_EMAIL=              # Agent email address
@@ -34,7 +50,7 @@ services:
       # - ATLAS_SIGNAL_WHITELIST=+49170...,+49171...
       # - ATLAS_EMAIL_IMAP_HOST=imap.gmail.com
       # - ATLAS_EMAIL_USERNAME=atlas@example.com
-      # - ATLAS_STT_URL=http://stt:5092/v1/audio/transcriptions
+      # - ATLAS_STT_URL=http://127.0.0.1:5092/v1/audio/transcriptions
       #
       # --- Secrets (bridged to $HOME/secrets/<name>) ---
       # - ATLAS_SECRET_GITHUB_TOKEN=ghp_...
@@ -47,16 +63,12 @@ services:
       # - ATLAS_USAGE_ENABLED=true
       # - ATLAS_USAGE_WEBHOOK_URL=https://app.example.org/api/usage
       # - ATLAS_USAGE_WEBHOOK_SECRET=secret
-    ports:
-      - "127.0.0.1:8080:8080"
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8080/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 120s
-    networks:
-      - atlas
 
   # Optional: Speech-to-Text sidecar (Parakeet TDT 0.6B v3, Whisper-compatible API).
   # Remove if using an external/shared STT service.
@@ -72,6 +84,12 @@ services:
   # Memory profile (verified on cluster):
   #   - Idle (post-warmup):    ~1-1.5 GB
   #   - Peak during inference: ~3-4 GB on a 27 s WAV
+  #
+  # Stays on its own bridge network rather than host mode: it has nothing to
+  # gain from host interfaces, and bridge isolation keeps it unreachable from
+  # the LAN/VPN. The port is published on loopback only — atlas (host
+  # network) reaches it at http://127.0.0.1:5092, same as any other process
+  # on the host.
   stt:
     build:
       context: ./stt
@@ -86,9 +104,11 @@ services:
       - "/models"
       - "-workers"
       - "1"
+    ports:
+      - "127.0.0.1:5092:5092"
     networks:
-      - atlas
+      - stt
 
 networks:
-  atlas:
+  stt:
     driver: bridge

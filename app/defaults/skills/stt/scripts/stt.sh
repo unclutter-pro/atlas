@@ -42,7 +42,7 @@ except:
     fi
   fi
 
-  echo "http://stt:5092/v1/audio/transcriptions"
+  echo "http://127.0.0.1:5092/v1/audio/transcriptions"
 }
 
 STT_URL=$(resolve_stt_url)

@@ -78,10 +78,11 @@ web_ui:
 
 # Speech-to-Text (STT) service
 # Used for transcribing voice messages from Signal/WhatsApp.
-# Default sidecar: Parakeet (docker-compose.yml). Override for shared/external STT.
+# Default sidecar: Parakeet (docker-compose.yml), published on 127.0.0.1:5092
+# only. Override for shared/external STT.
 stt:
   enabled: true
-  url: "http://stt:5092/v1/audio/transcriptions" # Override with STT_URL env var
+  url: "http://127.0.0.1:5092/v1/audio/transcriptions" # Override with STT_URL env var
 
 webhook:
   relay_url: "https://webhooks.unclutter.pro"  # Base URL for webhook relay (smee.io compatible)

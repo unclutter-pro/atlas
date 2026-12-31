@@ -165,7 +165,7 @@ const DEFAULTS: AtlasConfig = {
   },
   daily_cleanup: { enabled: true, retention_days: 30, metrics_retention_days: 90 },
   web_ui: { port: 8080, bind: "127.0.0.1", allowed_hosts: [] },
-  stt: { enabled: true, url: "http://stt:5092/v1/audio/transcriptions" },
+  stt: { enabled: true, url: "http://127.0.0.1:5092/v1/audio/transcriptions" },
   webhook: { relay_url: "https://webhooks.unclutter.pro" },
   github: { login: "", worker_trigger: "github-worker", repos: [], router_model: "haiku", router_timeout_seconds: 60 },
   usage_reporting: { enabled: false, webhook_url: "", webhook_secret: "", include_tokens: false },

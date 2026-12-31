@@ -77,6 +77,42 @@ Atlas runs entirely in a single Docker container managed by supervisord:
 
 See [docs/Architecture.md](docs/Architecture.md) for component overview and [docs/memory.md](docs/memory.md) for memory system.
 
+## Networking
+
+The bundled `docker-compose.yml` runs Atlas with `network_mode: host`: the container shares the host's network stack directly instead of going through Docker's bridge/NAT. This gives it native IPv4 and IPv6 and lets it reach host-side VPN interfaces (NetBird, WireGuard, Tailscale, ...) for integrations that otherwise only resolve on the host, without an extra NAT hop.
+
+**Security note:** host networking means every listener the container runs binds directly onto host interfaces — there's no `ports:` mapping restricting what's reachable. Atlas addresses this by binding internal-only services to loopback and keeping nginx, the single public listener, off the host's LAN/VPN interfaces by default:
+
+| Listener | Bind | Reachable from |
+|---|---|---|
+| nginx (`:8080`) | `$ATLAS_LISTEN_ADDR`, compose sets `127.0.0.1` | localhost only (compose default) |
+| web-ui backend (`:3000`) | `127.0.0.1` (fixed) | nginx only |
+| metrics (`:9090`) | `$ATLAS_LISTEN_ADDR`, compose sets `127.0.0.1` | localhost only (compose default) |
+| trigger-runner, whatsapp-daemon, chat notify | Unix sockets | not network-reachable |
+
+`ATLAS_LISTEN_ADDR` defaults to `0.0.0.0` in the image (so bridge-mode setups that rely on Docker's own `127.0.0.1:8080:8080` port mapping keep working) and is rendered into the nginx config at container start. If you need the dashboard reachable from elsewhere, put a reverse proxy you control in front of it (TLS, auth) rather than widening this address.
+
+**IPv6 and firewalling:** host networking exposes the container to whatever the host's own firewall allows — there is no Docker-managed `iptables`/`nftables` isolation for its ports. Make sure the host firewall only opens what you intend (the loopback-bound ports above need nothing opened) before relying on host networking for VPN reachability.
+
+To switch back to bridge-mode networking (no host VPN/IPv6 access, but Docker-managed port isolation), replace the `atlas` service's `network_mode: host` line with:
+```yaml
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - atlas
+```
+and add an `atlas` bridge network at the bottom of the file:
+```yaml
+networks:
+  atlas:
+    driver: bridge
+  stt:
+    driver: bridge
+```
+(`ATLAS_LISTEN_ADDR` can be dropped in this mode — the image default of `0.0.0.0` is safe once Docker's own port mapping restricts external access.)
+
+**Upgrading an existing deployment:** switching `network_mode` requires recreating the container, not just restarting it — `docker compose down && docker compose up -d`. If you previously relied on `ports: 8080` being published and reachable from other machines on your LAN/VPN, host mode's loopback-only nginx bind removes that; put a reverse proxy you control in front of Atlas instead.
+
 ## Triggers
 
 Atlas supports three trigger types to wake Claude:
